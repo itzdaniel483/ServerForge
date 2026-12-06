@@ -30,7 +30,8 @@ test('SF_DEMO starts isolated API, seeds synthetic state, and denies real contro
     assert.equal(ready, true, `demo server did not start: ${logs}`);
     assert.match(logs, /ServerForge demo API/);
     assert.doesNotMatch(logs, /Cleaning up orphaned server processes|SteamCMD|scheduler/i);
-    assert.deepEqual(await (await fetch(`${base}/api/auth-mode`)).json(), { authMode: 'external', demo: true });
+    assert.deepEqual(await (await fetch(`${base}/api/auth-mode`)).json(), { authMode: 'external', demo: true, user: { username: 'Demo visitor', role: 'user' } });
+    assert.match(await (await fetch(`${base}/api/art/gmod`)).text(), /<svg/);
     const home = await fetch(base);
     assert.equal(home.status, 200);
     assert.match(await home.text(), /ServerForge/);

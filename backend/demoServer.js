@@ -39,11 +39,11 @@ function start() {
     const find = id => state.servers.find(s => s.id === id);
 
     // This is the entire public API. Unknown routes and all non-GET methods fail closed.
-    app.get('/api/auth-mode', (_req, res) => res.json({ authMode: 'external', demo: true }));
+    app.get('/api/auth-mode', (_req, res) => res.json({ authMode: 'external', demo: true, user: { username: 'Demo visitor', role: 'user' } }));
     app.get('/api/servers', (_req, res) => res.json(state.servers.map(({ rconPassword, path: _path, args: _args, ...s }) => s)));
     app.get('/api/host', (_req, res) => res.json({ cpuPercent: 18, memory: { used: 2147483648, total: 8589934592 }, disk: { used: 42949672960, total: 214748364800 }, demo: true }));
     app.get('/api/games', (_req, res) => res.json({ nodeId: 'local', platform: 'linux', games: [] }));
-    app.get('/api/art/:gameId', (_req, res) => res.status(404).json({ error: 'Artwork unavailable in the demo' }));
+    app.get('/api/art/:gameId', (_req, res) => res.type('image/svg+xml').send('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96"><rect width="96" height="96" rx="12" fill="#1f2937"/><path d="M24 60l15-18 12 14 8-9 13 16H24z" fill="#64748b"/><circle cx="62" cy="32" r="7" fill="#94a3b8"/></svg>'));
     app.get('/api/server/:id/status', (req, res) => { const s = find(req.params.id); return s ? res.json({ status: s.status, demo: true }) : res.status(404).json({ error: 'Server not found' }); });
     app.get('/api/server/:id/logs', (req, res) => find(req.params.id) ? res.type('text/plain').send('[Demo] Sample server log. No game process is running.\n') : res.status(404).json({ error: 'Server not found' }));
     app.get('/api/server/:id/settings', (req, res) => { const s = find(req.params.id); return s ? res.json({ vars: s.vars, autoRestart: false, demo: true }) : res.status(404).json({ error: 'Server not found' }); });

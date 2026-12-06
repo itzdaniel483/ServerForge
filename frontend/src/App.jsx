@@ -32,7 +32,8 @@ function App() {
                 setToken(null);
                 try {
                     await axios.get('/api/servers');
-                    setUser({ username: 'Cloudflare user', role: 'admin', cloudflare: true });
+                    const config = (await axios.get('/api/auth-mode')).data;
+                    setUser(config.demo ? (config.user || { username: 'Demo visitor', role: 'user' }) : { username: 'Cloudflare user', role: 'admin', cloudflare: true });
                 } catch { /* not signed in through Cloudflare */ }
             } else {
                 const token = localStorage.getItem('token');
