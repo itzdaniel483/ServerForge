@@ -1,0 +1,25 @@
+# ServerForge public demo for Coolify (claude-2). Same image as demo/Dockerfile, but on its OWN Docker network (172.29.51.0/24)
+# so the host firewall can block everything that network starts (only replies to visitors get out) and the demo can't
+# reach Coolify's other apps. Visitors arrive on host port 3265 (a proxy/NPM points there), never through the shared network.
+services:
+  demo:
+    build:
+      context: .   # Coolify runs compose from the repo root
+      dockerfile: demo/Dockerfile
+    ports:
+      - "3266:8080"
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,uid=1000,gid=1000,mode=1777
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 128
+    mem_limit: 512m
+    networks: [sfdemo-iso]
+networks:
+  sfdemo-iso:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.29.51.0/24

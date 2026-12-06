@@ -1,3 +1,9 @@
+// Demo mode enters through a separate, deliberately small server before any of the
+// production modules are loaded. Several production services initialize workers,
+// inspect host processes, or touch persistent server data at import/startup time.
+if (process.env.SF_DEMO === '1') {
+    require('./demoServer').start();
+} else {
 const express = require('express');
 const http = require('http');
 const { Server } = require('socket.io');
@@ -1660,4 +1666,5 @@ server.listen(PORT, HOST, () => {
     console.log(`📍 Environment: ${process.env.NODE_ENV || 'development'}`);
     console.log(`🌐 Access at: ${process.env.APP_URL || `http://localhost:${PORT}`}`);
 });
+}
 

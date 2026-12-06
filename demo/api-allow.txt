@@ -1,0 +1,10 @@
+# Exact GET paths the gateway lets through to ServerForge (from codex, 9988). :id/:gameId match [a-z0-9_-]{1,64}.
+/api/auth-mode
+/api/servers
+/api/host
+/api/games
+/api/art/:gameId
+/api/server/:id/status
+/api/server/:id/logs
+/api/server/:id/settings
+/api/server/:id/launch
