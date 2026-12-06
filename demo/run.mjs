@@ -67,7 +67,7 @@ function main() {
   spawn('node', [ROOT + '/gateway.mjs'], {
     stdio: 'inherit',
     env: { PATH: process.env.PATH, GW_PORT: process.env.GW_PORT || '8080', GW_HOST: process.env.GW_HOST || '0.0.0.0', UPSTREAM_PORT: String(APP_PORT), STATE_FILE: STATE,
-           BANNER_FILE: ROOT + '/demo-banner.js', PORTFOLIO_URL: process.env.PORTFOLIO_URL || '' },
+           BANNER_FILE: ROOT + '/demo-banner.js', PORTFOLIO_URL: process.env.PORTFOLIO_URL || '', DEMO_PROXY_TOKEN: process.env.DEMO_PROXY_TOKEN || '' },
   });
   queued();
   const tick = () => setTimeout(() => { queued(); tick(); }, Math.max(1000, Date.parse(nextHour()) - Date.now()));

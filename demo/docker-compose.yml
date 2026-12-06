@@ -9,6 +9,8 @@ services:
     ports:
       - "3266:8080"
     restart: unless-stopped
+    environment:
+      - DEMO_PROXY_TOKEN=${DEMO_PROXY_TOKEN:-}   # shared secret our reverse proxy adds; lets the gateway trust cf-connecting-ip
     read_only: true
     tmpfs:
       - /tmp:size=256m,uid=1000,gid=1000,mode=1777

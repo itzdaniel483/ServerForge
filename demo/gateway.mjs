@@ -70,7 +70,7 @@ export function cleanHeaders(inHeaders, api) {
   for (const [k, v] of Object.entries(inHeaders)) {
     const key = k.toLowerCase();
     if (key.startsWith('cf-') || key.startsWith('x-forwarded') || key === 'forwarded' || key === 'x-real-ip'
-      || key === 'cookie' || key === 'authorization' || key === 'connection' || key === 'upgrade'
+      || key === 'cookie' || key.startsWith('x-demo-') || key === 'authorization' || key === 'connection' || key === 'upgrade'
       || key === 'accept-encoding' || key === 'host' || key === 'proxy-authorization') continue;
     out[key] = v;
   }
@@ -108,23 +108,34 @@ function proxy(req, res, api) {
   if (req.method === 'POST') { let size = 0; req.on('data', (c) => { size += c.length; if (size > 1024) { up.destroy(); req.destroy(); } else up.write(c); }); req.on('end', () => up.end()); } else up.end();
 }
 
-// Per-visitor rate limit (G4). Visitor = Cloudflare/NPM-supplied client IP (cf-connecting-ip is set by Cloudflare itself,
-// so it can't be forged from the internet), else the socket address. Fixed 60 s window, in memory, pruned.
-// Over the limit -> 429 + retry-after. POSTs are limited far harder than reads.
+// Per-visitor rate limit (G4). The visitor key is the Cloudflare client IP ONLY when the request carries the shared secret
+// that our reverse proxy (NPM) adds (x-demo-proxy == DEMO_PROXY_TOKEN); otherwise (direct hits, forged headers) the key is the
+// socket address, so a caller can never choose its own key. Fixed 60 s window, in memory; the table is hard-capped (when full,
+// extra new keys share one overflow bucket). Over the limit -> 429 + retry-after. POSTs are limited far harder than reads.
 const LIMITS = { post: Number(process.env.RATE_POST_PER_MIN || 10), get: Number(process.env.RATE_GET_PER_MIN || 600) };
+const PROXY_TOKEN = process.env.DEMO_PROXY_TOKEN || '';
+const MAX_KEYS = 5000;
 const hits = new Map();
-export function clientKey(req) {
-  const v = String(req.headers['cf-connecting-ip'] || String(req.headers['x-forwarded-for'] || '').split(',')[0] || req.socket?.remoteAddress || 'unknown').trim();
-  return v.slice(0, 64);
+export function clientKey(req, token = PROXY_TOKEN) {
+  const h = req.headers || {};
+  const viaProxy = token && typeof h['x-demo-proxy'] === 'string' && h['x-demo-proxy'] === token;
+  const v = viaProxy && h['cf-connecting-ip'] ? h['cf-connecting-ip'] : (req.socket?.remoteAddress || 'unknown');
+  return String(v).trim().slice(0, 64);
 }
 export function rateCheck(key, post, now = Date.now()) {
-  const win = Math.floor(now / 60000), id = (post ? 'p:' : 'g:') + key;
-  let h = hits.get(id);
-  if (!h || h.win !== win) { h = { win, n: 0 }; hits.set(id, h); }
+  const win = Math.floor(now / 60000);
+  let id = (post ? 'p:' : 'g:') + key, h = hits.get(id);
+  if (!h || h.win !== win) {
+    if (!h && hits.size >= MAX_KEYS) {
+      for (const [k, v] of hits) if (v.win !== win) hits.delete(k);
+      if (hits.size >= MAX_KEYS) { id = (post ? 'p:' : 'g:') + '*overflow*'; h = hits.get(id); }
+    }
+    if (!h || h.win !== win) { h = { win, n: 0 }; hits.set(id, h); }
+  }
   h.n++;
-  if (hits.size > 5000) for (const [k, v] of hits) if (v.win !== win) hits.delete(k);
   return h.n <= (post ? LIMITS.post : LIMITS.get) ? 0 : 60 - Math.floor((now % 60000) / 1000);
 }
+export function _resetRate() { hits.clear(); }
 
 export function handler(req, res) {
   const path = (req.url || '/').split('?')[0];
