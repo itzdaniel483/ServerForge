@@ -108,6 +108,24 @@ function proxy(req, res, api) {
   if (req.method === 'POST') { let size = 0; req.on('data', (c) => { size += c.length; if (size > 1024) { up.destroy(); req.destroy(); } else up.write(c); }); req.on('end', () => up.end()); } else up.end();
 }
 
+// Per-visitor rate limit (G4). Visitor = Cloudflare/NPM-supplied client IP (cf-connecting-ip is set by Cloudflare itself,
+// so it can't be forged from the internet), else the socket address. Fixed 60 s window, in memory, pruned.
+// Over the limit -> 429 + retry-after. POSTs are limited far harder than reads.
+const LIMITS = { post: Number(process.env.RATE_POST_PER_MIN || 10), get: Number(process.env.RATE_GET_PER_MIN || 600) };
+const hits = new Map();
+export function clientKey(req) {
+  const v = String(req.headers['cf-connecting-ip'] || String(req.headers['x-forwarded-for'] || '').split(',')[0] || req.socket?.remoteAddress || 'unknown').trim();
+  return v.slice(0, 64);
+}
+export function rateCheck(key, post, now = Date.now()) {
+  const win = Math.floor(now / 60000), id = (post ? 'p:' : 'g:') + key;
+  let h = hits.get(id);
+  if (!h || h.win !== win) { h = { win, n: 0 }; hits.set(id, h); }
+  h.n++;
+  if (hits.size > 5000) for (const [k, v] of hits) if (v.win !== win) hits.delete(k);
+  return h.n <= (post ? LIMITS.post : LIMITS.get) ? 0 : 60 - Math.floor((now % 60000) / 1000);
+}
+
 export function handler(req, res) {
   const path = (req.url || '/').split('?')[0];
   if (path === '/__demo/status') {
@@ -127,6 +145,8 @@ export function handler(req, res) {
   if (readState().state === 'resetting') return send(res, 503, { error: { code: 'DEMO_RESETTING', message: 'Demo is resetting. Back in a moment.' } }, { 'retry-after': '10' });
   const c = classify(req.method, req.url);
   if (!c.ok) return deny(res, c.code, c.msg);
+  const wait = rateCheck(clientKey(req), req.method === 'POST');
+  if (wait) return send(res, 429, { error: { code: 'DEMO_RATE_LIMITED', message: 'Too many requests. Slow down.' } }, { 'retry-after': String(wait) });
   proxy(req, res, c.api);
 }
 
